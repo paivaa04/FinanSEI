@@ -1,0 +1,19 @@
+spring:
+  application:
+    name: finansei
+  config:
+    # Em desenvolvimento, lê o .env da raiz do projeto, se existir
+    import: optional:file:.env[.properties]
+  datasource:
+    url: ${BANCO_URL}
+    username: ${BANCO_USUARIO}
+    password: ${BANCO_SENHA}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+finansei:
+  jwt:
+    segredo: ${JWT_SEGREDO}
+    validade: ${JWT_VALIDADE:1h}
