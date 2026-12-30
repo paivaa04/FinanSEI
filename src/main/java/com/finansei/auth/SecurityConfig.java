@@ -21,55 +21,57 @@ import org.springframework.security.web.firewall.RequestRejectedHandler;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 
 @Configuration
-class SegurancaConfig {
+class SecurityConfig {
 
-    private static final String[] ROTAS_PUBLICAS = {
+    private static final String[] PUBLIC_ROUTES = {
         "/auth/**", "/swagger-ui.html", "/swagger-ui/**", "/v3/api-docs/**"
     };
 
-    /** Os erros da segurança passam pelo TratadorDeErros, para saírem no mesmo formato dos demais. */
-    private final HandlerExceptionResolver erros;
+    // manda os erros da segurança pro GlobalExceptionHandler, pra saírem no mesmo formato
+    private final HandlerExceptionResolver exceptionResolver;
 
-    SegurancaConfig(@Qualifier("handlerExceptionResolver") HandlerExceptionResolver erros) {
-        this.erros = erros;
+    SecurityConfig(@Qualifier("handlerExceptionResolver") HandlerExceptionResolver exceptionResolver) {
+        this.exceptionResolver = exceptionResolver;
     }
 
     @Bean
-    SecurityFilterChain filtros(HttpSecurity http) throws Exception {
+    SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         return http
-                // A API não usa cookies nem sessão, então não há o que proteger contra CSRF
+                // sem cookie nem sessão, não tem risco de CSRF
                 .csrf(AbstractHttpConfigurer::disable)
-                .sessionManagement(sessao -> sessao.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(rotas -> rotas
+                .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
+                .authorizeHttpRequests(requests -> requests
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
-                        .requestMatchers(ROTAS_PUBLICAS).permitAll()
+                        .requestMatchers(PUBLIC_ROUTES).permitAll()
                         .anyRequest().authenticated())
-                .oauth2ResourceServer(servidor -> servidor
+                .oauth2ResourceServer(server -> server
                         .jwt(jwt -> { })
-                        .authenticationEntryPoint((req, res, e) -> erros.resolveException(req, res, null, e))
-                        .accessDeniedHandler((req, res, e) -> erros.resolveException(req, res, null, e)))
+                        .authenticationEntryPoint(
+                                (req, res, e) -> exceptionResolver.resolveException(req, res, null, e))
+                        .accessDeniedHandler(
+                                (req, res, e) -> exceptionResolver.resolveException(req, res, null, e)))
                 .build();
     }
 
     @Bean
-    RequestRejectedHandler urlRejeitada() {
-        return (req, res, e) -> erros.resolveException(req, res, null, e);
+    RequestRejectedHandler requestRejectedHandler() {
+        return (req, res, e) -> exceptionResolver.resolveException(req, res, null, e);
     }
 
     @Bean
-    PasswordEncoder codificadorDeSenhas() {
+    PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder();
     }
 
     @Bean
-    JwtEncoder codificadorDeTokens(JwtProperties config) {
-        return new NimbusJwtEncoder(new ImmutableSecret<>(config.chave()));
+    JwtEncoder jwtEncoder(JwtProperties properties) {
+        return new NimbusJwtEncoder(new ImmutableSecret<>(properties.key()));
     }
 
     @Bean
-    JwtDecoder leitorDeTokens(JwtProperties config) {
-        var leitor = NimbusJwtDecoder.withSecretKey(config.chave()).macAlgorithm(MacAlgorithm.HS256).build();
-        leitor.setJwtValidator(JwtValidators.createDefaultWithIssuer(JwtProperties.EMISSOR));
-        return leitor;
+    JwtDecoder jwtDecoder(JwtProperties properties) {
+        var decoder = NimbusJwtDecoder.withSecretKey(properties.key()).macAlgorithm(MacAlgorithm.HS256).build();
+        decoder.setJwtValidator(JwtValidators.createDefaultWithIssuer(JwtProperties.ISSUER));
+        return decoder;
     }
 }

@@ -12,7 +12,7 @@ import java.util.concurrent.Callable;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 
-import com.finansei.TesteDeIntegracao;
+import com.finansei.IntegrationTest;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,83 +21,83 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-@TesteDeIntegracao
-class CadastroTest {
+@IntegrationTest
+class RegisterTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
-    void limpar() {
+    void cleanUp() {
         jdbc.update("DELETE FROM usuario");
     }
 
     @Test
-    void cadastraEDevolveOsDadosSemASenha() throws Exception {
-        cadastrar("Ana", "ana@exemplo.com", "senha-segura")
+    void returnsUserWithoutPassword() throws Exception {
+        register("Ana", "ana@exemplo.com", "senha-segura")
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.id").isNumber())
-                .andExpect(jsonPath("$.nome").value("Ana"))
+                .andExpect(jsonPath("$.name").value("Ana"))
                 .andExpect(jsonPath("$.email").value("ana@exemplo.com"))
-                .andExpect(jsonPath("$.criadoEm").isNotEmpty())
-                .andExpect(jsonPath("$.senha").doesNotExist())
-                .andExpect(jsonPath("$.senhaHash").doesNotExist());
+                .andExpect(jsonPath("$.createdAt").isNotEmpty())
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
     }
 
     @Test
-    void guardaASenhaComoHashBCrypt() throws Exception {
-        cadastrar("Ana", "ana@exemplo.com", "senha-segura").andExpect(status().isCreated());
+    void storesPasswordAsBCryptHash() throws Exception {
+        register("Ana", "ana@exemplo.com", "senha-segura").andExpect(status().isCreated());
 
         assertThat(jdbc.queryForObject("SELECT senha_hash FROM usuario", String.class)).startsWith("$2");
     }
 
     @Test
-    void recusaEmailRepetidoMesmoComMaiusculas() throws Exception {
-        cadastrar("Ana", "ana@exemplo.com", "senha-segura").andExpect(status().isCreated());
+    void rejectsDuplicateEmailIgnoringCase() throws Exception {
+        register("Ana", "ana@exemplo.com", "senha-segura").andExpect(status().isCreated());
 
-        cadastrar("Outra", "ANA@Exemplo.com", "outra-senha")
+        register("Outra", "ANA@Exemplo.com", "outra-senha")
                 .andExpect(status().isConflict())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("Este e-mail já está cadastrado."));
     }
 
     @Test
-    void cadastrosSimultaneosDoMesmoEmailCriamUmSoUsuario() throws Exception {
-        Callable<Integer> tentativa = () -> cadastrar("Ana", "ana@exemplo.com", "senha-segura")
+    void concurrentRegistrationsCreateSingleUser() throws Exception {
+        Callable<Integer> attempt = () -> register("Ana", "ana@exemplo.com", "senha-segura")
                 .andReturn().getResponse().getStatus();
 
         try (var executor = Executors.newFixedThreadPool(4)) {
-            List<Integer> respostas = executor.invokeAll(List.of(tentativa, tentativa, tentativa, tentativa))
+            List<Integer> statuses = executor.invokeAll(List.of(attempt, attempt, attempt, attempt))
                     .stream().map(Future::resultNow).toList();
 
-            assertThat(respostas).containsExactlyInAnyOrder(201, 409, 409, 409);
+            assertThat(statuses).containsExactlyInAnyOrder(201, 409, 409, 409);
         }
     }
 
     @Test
-    void apontaTodosOsCamposInvalidos() throws Exception {
-        cadastrar(" ", "nao-e-email", "curta")
+    void reportsAllInvalidFields() throws Exception {
+        register(" ", "nao-e-email", "curta")
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(jsonPath("$.campos[*].campo", containsInAnyOrder("nome", "email", "senha")));
+                .andExpect(jsonPath("$.fields[*].field", containsInAnyOrder("name", "email", "password")));
     }
 
     @Test
-    void recusaSenhaAcimaDoLimiteDoBCryptContandoBytes() throws Exception {
-        cadastrar("Ana", "ana@exemplo.com", "ç".repeat(37)) // 37 caracteres, 74 bytes
+    void rejectsPasswordOverBCryptByteLimit() throws Exception {
+        register("Ana", "ana@exemplo.com", "ç".repeat(37)) // 74 bytes
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos[0].campo").value("senha"));
+                .andExpect(jsonPath("$.fields[0].field").value("password"));
     }
 
     @Test
-    void recusaNomeComCaractereDeControle() throws Exception {
-        cadastrar("Ana\\u0000", "ana@exemplo.com", "senha-segura")
+    void rejectsNameWithControlCharacter() throws Exception {
+        register("Ana\\u0000", "ana@exemplo.com", "senha-segura")
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos[0].campo").value("nome"));
+                .andExpect(jsonPath("$.fields[0].field").value("name"));
     }
 
-    private ResultActions cadastrar(String nome, String email, String senha) throws Exception {
+    private ResultActions register(String name, String email, String password) throws Exception {
         return mvc.perform(post("/auth/cadastro").contentType(MediaType.APPLICATION_JSON).content("""
-                {"nome": "%s", "email": "%s", "senha": "%s"}""".formatted(nome, email, senha)));
+                {"name": "%s", "email": "%s", "password": "%s"}""".formatted(name, email, password)));
     }
 }

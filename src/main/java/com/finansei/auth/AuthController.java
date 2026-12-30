@@ -14,25 +14,25 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/auth")
 @Tag(name = "Autenticação")
-@SecurityRequirements // rotas públicas: não pedem token no Swagger
+@SecurityRequirements
 class AuthController {
 
-    private final AuthService auth;
+    private final AuthService authService;
 
-    AuthController(AuthService auth) {
-        this.auth = auth;
+    AuthController(AuthService authService) {
+        this.authService = authService;
     }
 
     @PostMapping("/cadastro")
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Cadastra um usuário")
-    UsuarioResponse cadastrar(@Valid @RequestBody CadastroRequest dados) {
-        return auth.cadastrar(dados);
+    UserResponse register(@Valid @RequestBody RegisterRequest request) {
+        return authService.register(request);
     }
 
     @PostMapping("/login")
     @Operation(summary = "Confere e-mail e senha e devolve um token JWT")
-    TokenResponse entrar(@Valid @RequestBody LoginRequest dados) {
-        return auth.entrar(dados);
+    TokenResponse login(@Valid @RequestBody LoginRequest request) {
+        return authService.login(request);
     }
 }

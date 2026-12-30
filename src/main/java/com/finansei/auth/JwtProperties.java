@@ -9,25 +9,26 @@ import javax.crypto.spec.SecretKeySpec;
 import org.springframework.boot.context.properties.ConfigurationProperties;
 
 @ConfigurationProperties("finansei.jwt")
-record JwtProperties(String segredo, Duration validade) {
+record JwtProperties(String secret, Duration expiration) {
 
-    static final String EMISSOR = "finansei";
+    static final String ISSUER = "finansei";
 
     JwtProperties {
-        if (segredo == null || segredo.getBytes(StandardCharsets.UTF_8).length < 32) {
-            throw new IllegalArgumentException("JWT_SEGREDO precisa ter pelo menos 32 caracteres.");
+        if (secret == null || secret.getBytes(StandardCharsets.UTF_8).length < 32) {
+            throw new IllegalArgumentException("JWT_SECRET precisa ter pelo menos 32 caracteres.");
         }
-        if (validade == null || !validade.isPositive()) {
-            throw new IllegalArgumentException("JWT_VALIDADE precisa ser maior que zero.");
+        if (expiration == null || !expiration.isPositive()) {
+            throw new IllegalArgumentException("JWT_EXPIRATION precisa ser maior que zero.");
         }
     }
 
-    SecretKey chave() {
-        return new SecretKeySpec(segredo.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
+    SecretKey key() {
+        return new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256");
     }
 
+    // deixa o segredo fora dos logs
     @Override
     public String toString() {
-        return "JwtProperties[validade=" + validade + "]"; // sem o segredo, para ele não parar em logs
+        return "JwtProperties[expiration=" + expiration + "]";
     }
 }

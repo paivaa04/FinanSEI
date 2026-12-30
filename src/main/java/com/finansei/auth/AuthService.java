@@ -7,39 +7,40 @@ import org.springframework.stereotype.Service;
 @Service
 class AuthService {
 
-    private final UsuarioRepository usuarios;
-    private final PasswordEncoder senhas;
-    private final TokenService tokens;
-    private final String hashDeComparacao;
+    private final UserRepository userRepository;
+    private final PasswordEncoder passwordEncoder;
+    private final TokenService tokenService;
+    private final String dummyHash;
 
-    AuthService(UsuarioRepository usuarios, PasswordEncoder senhas, TokenService tokens) {
-        this.usuarios = usuarios;
-        this.senhas = senhas;
-        this.tokens = tokens;
-        this.hashDeComparacao = senhas.encode("usuario-inexistente");
+    AuthService(UserRepository userRepository, PasswordEncoder passwordEncoder, TokenService tokenService) {
+        this.userRepository = userRepository;
+        this.passwordEncoder = passwordEncoder;
+        this.tokenService = tokenService;
+        this.dummyHash = passwordEncoder.encode("dummy-password");
     }
 
-    UsuarioResponse cadastrar(CadastroRequest dados) {
-        if (usuarios.existsByEmail(dados.email())) {
-            throw new EmailJaCadastradoException();
+    UserResponse register(RegisterRequest request) {
+        if (userRepository.existsByEmail(request.email())) {
+            throw new EmailAlreadyRegisteredException();
         }
-        var usuario = new Usuario(dados.nome().strip(), dados.email(), senhas.encode(dados.senha()));
+        var user = new User(
+                request.name().strip(), request.email(), passwordEncoder.encode(request.password()));
         try {
-            return UsuarioResponse.de(usuarios.saveAndFlush(usuario));
+            return UserResponse.from(userRepository.saveAndFlush(user));
         } catch (DataIntegrityViolationException e) {
-            // Outro cadastro com o mesmo e-mail entrou entre a consulta e a gravação
-            throw new EmailJaCadastradoException();
+            // cadastro simultâneo com o mesmo e-mail
+            throw new EmailAlreadyRegisteredException();
         }
     }
 
-    TokenResponse entrar(LoginRequest dados) {
-        var usuario = usuarios.findByEmail(dados.email());
-        // Confere uma senha mesmo sem usuário: sem isso, a resposta mais rápida revelaria que o e-mail não existe
-        String hash = usuario.map(Usuario::getSenhaHash).orElse(hashDeComparacao);
-        boolean senhaCorreta = senhas.matches(dados.senha(), hash);
-        if (usuario.isEmpty() || !senhaCorreta) {
-            throw new CredenciaisInvalidasException();
+    TokenResponse login(LoginRequest request) {
+        var user = userRepository.findByEmail(request.email());
+        // compara com um hash falso pra o tempo de resposta não revelar que o e-mail não existe
+        String hash = user.map(User::getPasswordHash).orElse(dummyHash);
+        boolean passwordMatches = passwordEncoder.matches(request.password(), hash);
+        if (user.isEmpty() || !passwordMatches) {
+            throw new InvalidCredentialsException();
         }
-        return tokens.emitir(usuario.get().getId());
+        return tokenService.issue(user.get().getId());
     }
 }

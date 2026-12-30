@@ -10,19 +10,19 @@ import org.junit.jupiter.api.Test;
 class JwtPropertiesTest {
 
     @Test
-    void recusaSegredoCurto() {
+    void rejectsShortSecret() {
         assertThatThrownBy(() -> new JwtProperties("x".repeat(31), Duration.ofHours(1)))
-                .hasMessageContaining("JWT_SEGREDO");
+                .hasMessageContaining("JWT_SECRET");
     }
 
     @Test
-    void recusaValidadeZerada() {
+    void rejectsZeroExpiration() {
         assertThatThrownBy(() -> new JwtProperties("x".repeat(32), Duration.ZERO))
-                .hasMessageContaining("JWT_VALIDADE");
+                .hasMessageContaining("JWT_EXPIRATION");
     }
 
     @Test
-    void naoMostraOSegredoComoTexto() {
+    void hidesSecretFromToString() {
         assertThat(new JwtProperties("x".repeat(32), Duration.ofHours(1)).toString()).doesNotContain("xxx");
     }
 }

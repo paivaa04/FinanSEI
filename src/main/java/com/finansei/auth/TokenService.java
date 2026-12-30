@@ -12,24 +12,24 @@ import org.springframework.stereotype.Service;
 @Service
 class TokenService {
 
-    private final JwtEncoder codificador;
-    private final JwtProperties config;
+    private final JwtEncoder jwtEncoder;
+    private final JwtProperties properties;
 
-    TokenService(JwtEncoder codificador, JwtProperties config) {
-        this.codificador = codificador;
-        this.config = config;
+    TokenService(JwtEncoder jwtEncoder, JwtProperties properties) {
+        this.jwtEncoder = jwtEncoder;
+        this.properties = properties;
     }
 
-    TokenResponse emitir(Long usuarioId) {
-        Instant agora = Instant.now();
-        var conteudo = JwtClaimsSet.builder()
-                .issuer(JwtProperties.EMISSOR)
-                .subject(usuarioId.toString())
-                .issuedAt(agora)
-                .expiresAt(agora.plus(config.validade()))
+    TokenResponse issue(Long userId) {
+        Instant now = Instant.now();
+        var claims = JwtClaimsSet.builder()
+                .issuer(JwtProperties.ISSUER)
+                .subject(userId.toString())
+                .issuedAt(now)
+                .expiresAt(now.plus(properties.expiration()))
                 .build();
-        var cabecalho = JwsHeader.with(MacAlgorithm.HS256).build();
-        String token = codificador.encode(JwtEncoderParameters.from(cabecalho, conteudo)).getTokenValue();
-        return new TokenResponse(token, "Bearer", config.validade().toSeconds());
+        var header = JwsHeader.with(MacAlgorithm.HS256).build();
+        String token = jwtEncoder.encode(JwtEncoderParameters.from(header, claims)).getTokenValue();
+        return new TokenResponse(token, "Bearer", properties.expiration().toSeconds());
     }
 }

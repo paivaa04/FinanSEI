@@ -13,16 +13,15 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.testcontainers.postgresql.PostgreSQLContainer;
 
-/** Sobe a aplicação inteira contra um PostgreSQL real, em Docker. */
 @Target(ElementType.TYPE)
 @Retention(RetentionPolicy.RUNTIME)
 @SpringBootTest
 @AutoConfigureMockMvc
-@Import(TesteDeIntegracao.Banco.class)
-public @interface TesteDeIntegracao {
+@Import(IntegrationTest.Database.class)
+public @interface IntegrationTest {
 
     @TestConfiguration(proxyBeanMethods = false)
-    class Banco {
+    class Database {
 
         @Bean
         @ServiceConnection

@@ -1,4 +1,4 @@
-package com.finansei.comum;
+package com.finansei.common;
 
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.not;
@@ -10,7 +10,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.net.URI;
 
-import com.finansei.TesteDeIntegracao;
+import com.finansei.IntegrationTest;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Import;
@@ -19,22 +19,22 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-@TesteDeIntegracao
-@Import(ErrosEDocumentacaoTest.ControllerComFalha.class)
-class ErrosEDocumentacaoTest {
+@IntegrationTest
+@Import(ErrorsAndDocsTest.FailingController.class)
+class ErrorsAndDocsTest {
 
     @Autowired MockMvc mvc;
 
     @RestController
-    static class ControllerComFalha {
-        @GetMapping("/auth/falha")
-        void falhar() {
-            throw new IllegalStateException("senha do banco: 123");
+    static class FailingController {
+        @GetMapping("/auth/fail")
+        void fail() {
+            throw new IllegalStateException("db password: 123");
         }
     }
 
     @Test
-    void jsonMalformadoRetorna400NoFormatoPadrao() throws Exception {
+    void malformedJsonReturnsProblemDetail() throws Exception {
         mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON).content("{"))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
@@ -43,27 +43,27 @@ class ErrosEDocumentacaoTest {
     }
 
     @Test
-    void erroInesperadoRetorna500SemDetalhesInternos() throws Exception {
-        mvc.perform(get("/auth/falha"))
+    void unexpectedErrorHidesInternalDetails() throws Exception {
+        mvc.perform(get("/auth/fail"))
                 .andExpect(status().isInternalServerError())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
-                .andExpect(content().string(not(containsString("senha do banco"))));
+                .andExpect(content().string(not(containsString("db password"))));
     }
 
     @Test
-    void urlRejeitadaPeloFirewallUsaOFormatoPadrao() throws Exception {
+    void rejectedUrlReturnsProblemDetail() throws Exception {
         mvc.perform(get(URI.create("/auth//login")))
                 .andExpect(status().isBadRequest())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON));
     }
 
     @Test
-    void documentacaoEPublicaEDescreveOToken() throws Exception {
+    void docsArePublicAndDescribeToken() throws Exception {
         mvc.perform(get("/swagger-ui/index.html")).andExpect(status().isOk());
         mvc.perform(get("/v3/api-docs"))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.paths['/auth/cadastro'].post").exists())
                 .andExpect(jsonPath("$.paths['/auth/login'].post").exists())
-                .andExpect(jsonPath("$.components.securitySchemes.token.scheme").value("bearer"));
+                .andExpect(jsonPath("$.components.securitySchemes.bearerAuth.scheme").value("bearer"));
     }
 }

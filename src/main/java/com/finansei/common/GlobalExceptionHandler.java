@@ -1,4 +1,4 @@
-package com.finansei.comum;
+package com.finansei.common;
 
 import java.util.List;
 
@@ -19,43 +19,41 @@ import org.springframework.web.context.request.WebRequest;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 
-/** Formato único de erro da API: ProblemDetail (RFC 9457), com "campos" nos erros de validação. */
 @RestControllerAdvice
-class TratadorDeErros extends ResponseEntityExceptionHandler {
+class GlobalExceptionHandler extends ResponseEntityExceptionHandler {
 
-    private static final Logger log = LoggerFactory.getLogger(TratadorDeErros.class);
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
 
-    record CampoInvalido(String campo, String mensagem) {
+    record InvalidField(String field, String message) {
     }
 
     @Override
     protected ResponseEntity<Object> handleMethodArgumentNotValid(
             MethodArgumentNotValidException e, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
-        List<CampoInvalido> campos = e.getBindingResult().getFieldErrors().stream()
-                .map(erro -> new CampoInvalido(erro.getField(), erro.getDefaultMessage()))
+        List<InvalidField> fields = e.getBindingResult().getFieldErrors().stream()
+                .map(error -> new InvalidField(error.getField(), error.getDefaultMessage()))
                 .toList();
-        ProblemDetail erro = ProblemDetail.forStatusAndDetail(status, "Há campos inválidos na requisição.");
-        erro.setProperty("campos", campos);
-        return ResponseEntity.status(status).headers(headers).body(erro);
+        ProblemDetail problem = ProblemDetail.forStatusAndDetail(status, "Há campos inválidos na requisição.");
+        problem.setProperty("fields", fields);
+        return ResponseEntity.status(status).headers(headers).body(problem);
     }
 
-    /** Todo erro do Spring MVC passa por aqui. A mensagem original pode citar classes internas, então é trocada. */
     @Override
     protected ResponseEntity<Object> handleExceptionInternal(
             Exception e, Object body, HttpHeaders headers, HttpStatusCode status, WebRequest request) {
         if (status.is5xxServerError()) {
             log.error("Erro ao atender a requisição", e);
         }
-        // Nas exceções lançadas pela própria aplicação, a mensagem foi escrita para o usuário
-        String mensagem = e instanceof ResponseStatusException nossa && nossa.getReason() != null
-                ? nossa.getReason()
-                : mensagemPadrao(status);
+        // só repassa mensagem escrita por nós, a do Spring pode citar classes internas
+        String message = e instanceof ResponseStatusException ex && ex.getReason() != null
+                ? ex.getReason()
+                : defaultMessage(status);
         return ResponseEntity.status(status).headers(headers)
-                .body(ProblemDetail.forStatusAndDetail(status, mensagem));
+                .body(ProblemDetail.forStatusAndDetail(status, message));
     }
 
     @ExceptionHandler
-    ResponseEntity<ProblemDetail> semAutenticacao(AuthenticationException e) {
+    ResponseEntity<ProblemDetail> handleAuthentication(AuthenticationException e) {
         return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
                 .header(HttpHeaders.WWW_AUTHENTICATE, "Bearer")
                 .body(ProblemDetail.forStatusAndDetail(
@@ -63,23 +61,23 @@ class TratadorDeErros extends ResponseEntityExceptionHandler {
     }
 
     @ExceptionHandler
-    ProblemDetail semPermissao(AccessDeniedException e) {
+    ProblemDetail handleAccessDenied(AccessDeniedException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.FORBIDDEN, "Você não tem acesso a este recurso.");
     }
 
     @ExceptionHandler
-    ProblemDetail urlRejeitada(RequestRejectedException e) {
+    ProblemDetail handleRequestRejected(RequestRejectedException e) {
         return ProblemDetail.forStatusAndDetail(HttpStatus.BAD_REQUEST, "O endereço da requisição é inválido.");
     }
 
     @ExceptionHandler
-    ProblemDetail erroInesperado(Exception e) {
+    ProblemDetail handleUnexpected(Exception e) {
         log.error("Erro inesperado", e);
         return ProblemDetail.forStatusAndDetail(
-                HttpStatus.INTERNAL_SERVER_ERROR, mensagemPadrao(HttpStatus.INTERNAL_SERVER_ERROR));
+                HttpStatus.INTERNAL_SERVER_ERROR, defaultMessage(HttpStatus.INTERNAL_SERVER_ERROR));
     }
 
-    private static String mensagemPadrao(HttpStatusCode status) {
+    private static String defaultMessage(HttpStatusCode status) {
         return switch (status.value()) {
             case 400 -> "O corpo da requisição está ausente ou malformado.";
             case 404 -> "Recurso não encontrado.";

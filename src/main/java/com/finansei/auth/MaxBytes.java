@@ -11,11 +11,11 @@ import jakarta.validation.ConstraintValidator;
 import jakarta.validation.ConstraintValidatorContext;
 import jakarta.validation.Payload;
 
-/** Limita o tamanho em bytes UTF-8. O BCrypt só aceita 72 bytes, e letras acentuadas ocupam mais de um. */
+// @Size conta caracteres, e letra acentuada ocupa mais de um byte
 @Target(ElementType.FIELD)
 @Retention(RetentionPolicy.RUNTIME)
-@Constraint(validatedBy = MaximoDeBytes.Validador.class)
-@interface MaximoDeBytes {
+@Constraint(validatedBy = MaxBytes.Validator.class)
+@interface MaxBytes {
 
     int value();
 
@@ -25,18 +25,18 @@ import jakarta.validation.Payload;
 
     Class<? extends Payload>[] payload() default {};
 
-    class Validador implements ConstraintValidator<MaximoDeBytes, String> {
+    class Validator implements ConstraintValidator<MaxBytes, String> {
 
-        private int maximo;
+        private int max;
 
         @Override
-        public void initialize(MaximoDeBytes anotacao) {
-            maximo = anotacao.value();
+        public void initialize(MaxBytes annotation) {
+            max = annotation.value();
         }
 
         @Override
-        public boolean isValid(String texto, ConstraintValidatorContext contexto) {
-            return texto == null || texto.getBytes(StandardCharsets.UTF_8).length <= maximo;
+        public boolean isValid(String text, ConstraintValidatorContext context) {
+            return text == null || text.getBytes(StandardCharsets.UTF_8).length <= max;
         }
     }
 }

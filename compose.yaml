@@ -1,14 +1,14 @@
 services:
-  banco:
+  db:
     image: postgres:17-alpine
     environment:
       POSTGRES_DB: finansei
-      POSTGRES_USER: ${BANCO_USUARIO:-finansei}
-      POSTGRES_PASSWORD: ${BANCO_SENHA:-finansei}
+      POSTGRES_USER: ${DB_USERNAME:-finansei}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-finansei}
     ports:
       - "127.0.0.1:5432:5432"
     volumes:
-      - dados-banco:/var/lib/postgresql/data
+      - db-data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
       interval: 5s
@@ -16,4 +16,4 @@ services:
       retries: 10
 
 volumes:
-  dados-banco:
+  db-data:

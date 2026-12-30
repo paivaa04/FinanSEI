@@ -7,7 +7,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-import com.finansei.TesteDeIntegracao;
+import com.finansei.IntegrationTest;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -17,67 +17,67 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 
-@TesteDeIntegracao
+@IntegrationTest
 class LoginTest {
 
     @Autowired MockMvc mvc;
     @Autowired JdbcTemplate jdbc;
 
     @BeforeEach
-    void cadastrarAna() throws Exception {
+    void registerUser() throws Exception {
         jdbc.update("DELETE FROM usuario");
         mvc.perform(post("/auth/cadastro").contentType(MediaType.APPLICATION_JSON).content("""
-                {"nome": "Ana", "email": "ana@exemplo.com", "senha": "senha-segura"}"""))
+                {"name": "Ana", "email": "ana@exemplo.com", "password": "senha-segura"}"""))
                 .andExpect(status().isCreated());
     }
 
     @Test
-    void devolveUmTokenQueAbreAsRotasProtegidas() throws Exception {
-        String resposta = login("ana@exemplo.com", "senha-segura")
+    void returnsTokenAcceptedByProtectedRoutes() throws Exception {
+        String response = login("ana@exemplo.com", "senha-segura")
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.tipo").value("Bearer"))
-                .andExpect(jsonPath("$.expiraEmSegundos").value(3600))
+                .andExpect(jsonPath("$.type").value("Bearer"))
+                .andExpect(jsonPath("$.expiresInSeconds").value(3600))
                 .andReturn().getResponse().getContentAsString();
-        String token = JsonPath.read(resposta, "$.token");
+        String token = JsonPath.read(response, "$.token");
 
-        // A rota não existe: 404 mostra que o token passou pela segurança
-        mvc.perform(get("/rota-inexistente").header("Authorization", "Bearer " + token))
+        // 404 = passou pela segurança, a rota não existe
+        mvc.perform(get("/unknown").header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound());
     }
 
     @Test
-    void ignoraMaiusculasNoEmail() throws Exception {
+    void ignoresEmailCase() throws Exception {
         login("ANA@exemplo.com", "senha-segura").andExpect(status().isOk());
     }
 
     @Test
-    void senhaErradaEEmailInexistenteTemAMesmaResposta() throws Exception {
-        String senhaErrada = login("ana@exemplo.com", "senha-errada")
+    void wrongPasswordAndUnknownEmailGetSameResponse() throws Exception {
+        String wrongPassword = login("ana@exemplo.com", "senha-errada")
                 .andExpect(status().isUnauthorized())
                 .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_PROBLEM_JSON))
                 .andExpect(jsonPath("$.detail").value("E-mail ou senha incorretos."))
                 .andReturn().getResponse().getContentAsString();
-        String emailInexistente = login("ninguem@exemplo.com", "senha-errada")
+        String unknownEmail = login("ninguem@exemplo.com", "senha-errada")
                 .andExpect(status().isUnauthorized())
                 .andReturn().getResponse().getContentAsString();
 
-        assertThat(emailInexistente).isEqualTo(senhaErrada);
+        assertThat(unknownEmail).isEqualTo(wrongPassword);
     }
 
     @Test
-    void senhaMaiorQueOLimiteDoBCryptEApenasSenhaErrada() throws Exception {
+    void passwordOverBCryptLimitIsJustWrong() throws Exception {
         login("ana@exemplo.com", "x".repeat(200)).andExpect(status().isUnauthorized());
     }
 
     @Test
-    void exigeEmailESenha() throws Exception {
+    void requiresEmailAndPassword() throws Exception {
         mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON).content("{}"))
                 .andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.campos.length()").value(2));
+                .andExpect(jsonPath("$.fields.length()").value(2));
     }
 
-    private ResultActions login(String email, String senha) throws Exception {
+    private ResultActions login(String email, String password) throws Exception {
         return mvc.perform(post("/auth/login").contentType(MediaType.APPLICATION_JSON).content("""
-                {"email": "%s", "senha": "%s"}""".formatted(email, senha)));
+                {"email": "%s", "password": "%s"}""".formatted(email, password)));
     }
 }

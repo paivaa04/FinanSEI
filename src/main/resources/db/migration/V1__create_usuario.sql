@@ -8,6 +8,5 @@ CREATE TABLE usuario (
     CONSTRAINT usuario_email_minusculo CHECK (email = lower(email))
 );
 
--- O Supabase pode expor as tabelas do esquema public pela API automática dele.
--- Com RLS ligado e nenhuma política criada, só o dono da tabela (esta aplicação) tem acesso.
+-- sem isso a API automática do Supabase pode expor a tabela
 ALTER TABLE usuario ENABLE ROW LEVEL SECURITY;
